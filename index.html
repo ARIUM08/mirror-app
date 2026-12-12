@@ -36,7 +36,7 @@
   header { display: flex; align-items: center; justify-content: space-between;
            padding: 18px 28px; border-bottom: 1px solid var(--line); }
   .brand { display: flex; align-items: center; gap: 12px; }
-  .brand svg { width: 30px; height: 30px; }
+  .brand img { display: block; }
   .brand h1 { margin: 0; font-size: 19px; font-weight: 700; letter-spacing: -0.02em; }
   .brand p { margin: 0; font-size: 13px; color: var(--muted); }
   .head-actions { display: flex; gap: 8px; }
@@ -144,12 +144,7 @@
 
 <header>
   <div class="brand">
-    <!-- 로고: 가운데 선을 기준으로 대칭인 두 호 = 거울 -->
-    <svg viewBox="0 0 30 30" aria-hidden="true">
-      <path d="M13 5 A10 10 0 0 0 13 25" fill="none" stroke="#1a2421" stroke-width="3" stroke-linecap="round"/>
-      <path d="M17 5 A10 10 0 0 1 17 25" fill="none" stroke="#2d46c8" stroke-width="3" stroke-linecap="round"/>
-      <line x1="15" y1="2" x2="15" y2="28" stroke="#1a2421" stroke-width="1.5" stroke-dasharray="2 2.5"/>
-    </svg>
+    <img src="apple-touch-icon.png" alt="" width="34" height="34" style="border-radius:24%">
     <div>
       <h1>거울 재활</h1>
       <p>건강한 쪽 움직임을 반대쪽에 비춰 주는 홈 재활 도구</p>
