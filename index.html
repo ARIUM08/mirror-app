@@ -1,0 +1,560 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="거울 재활">
+<meta name="theme-color" content="#ffffff">
+<title>거울 재활</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" type="image/png" href="icon-192.png">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable.min.css">
+<style>
+  /* ================= 디자인 토큰 ================= */
+  :root {
+    --paper: #ffffff;
+    --mist: #f2f4f3;        /* 아주 옅은 회녹색 바탕 */
+    --line: #e1e5e3;
+    --ink: #1a2421;         /* 글자: 짙은 녹흑색 */
+    --muted: #6b7773;
+    --cobalt: #2d46c8;      /* 주요 버튼·게이지 */
+    --good: #15925f;        /* 목표 도달 */
+    --work: #d9821a;        /* 진행 중 */
+    --radius-lg: 22px;
+    --radius-sm: 10px;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--paper); color: var(--ink); }
+  body { font-family: "Pretendard Variable", Pretendard, -apple-system, "Malgun Gothic", sans-serif;
+         font-size: 16px; line-height: 1.5; -webkit-font-smoothing: antialiased; }
+  button, input { font: inherit; color: inherit; }
+  :focus-visible { outline: 3px solid var(--cobalt); outline-offset: 2px; }
+
+  /* ================= 머리글 ================= */
+  header { display: flex; align-items: center; justify-content: space-between;
+           padding: 18px 28px; border-bottom: 1px solid var(--line); }
+  .brand { display: flex; align-items: center; gap: 12px; }
+  .brand svg { width: 30px; height: 30px; }
+  .brand h1 { margin: 0; font-size: 19px; font-weight: 700; letter-spacing: -0.02em; }
+  .brand p { margin: 0; font-size: 13px; color: var(--muted); }
+  .head-actions { display: flex; gap: 8px; }
+
+  .btn { border: 1px solid var(--line); background: var(--paper); border-radius: 999px;
+         padding: 9px 16px; font-size: 14px; font-weight: 600; cursor: pointer; }
+  .btn:hover { background: var(--mist); }
+  .btn:disabled { opacity: .4; cursor: default; }
+  .btn.primary { background: var(--cobalt); border-color: var(--cobalt); color: #fff; }
+  .btn.primary:hover { background: #2439a8; }
+  .btn.rec[aria-pressed="true"] { border-color: #d33; color: #d33; }
+  .btn.rec[aria-pressed="true"]::before { content: ""; display: inline-block; width: 8px; height: 8px;
+         border-radius: 50%; background: #d33; margin-right: 8px; vertical-align: 1px; }
+
+  /* ================= 본문 배치 ================= */
+  main { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 28px; padding: 24px 28px 40px;
+         max-width: 1400px; margin: 0 auto; }
+
+  /* 왼쪽 설정 */
+  aside { display: flex; flex-direction: column; gap: 26px; }
+  aside h2 { margin: 0 0 10px; font-size: 14px; font-weight: 600; color: var(--muted); }
+  .parts { display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
+  .parts label { display: flex; justify-content: space-between; align-items: baseline; gap: 10px;
+                 padding: 12px 14px; cursor: pointer; border-top: 1px solid var(--line); }
+  .parts label:first-child { border-top: 0; }
+  .parts input { position: absolute; opacity: 0; }
+  .parts strong { font-weight: 600; }
+  .parts span { font-size: 13px; color: var(--muted); }
+  .parts label:has(input:checked) { background: var(--ink); color: #fff; }
+  .parts label:has(input:checked) span { color: #c9d1ce; }
+  .parts label:has(input:focus-visible) { outline: 3px solid var(--cobalt); outline-offset: -3px; }
+
+  .seg { display: grid; grid-template-columns: 1fr 1fr; background: var(--mist); padding: 4px; border-radius: 12px; }
+  .seg label { text-align: center; padding: 8px; border-radius: 9px; cursor: pointer; font-size: 14px; font-weight: 500; color: var(--muted); }
+  .seg input { position: absolute; opacity: 0; }
+  .seg label:has(input:checked) { background: var(--paper); color: var(--ink); font-weight: 600;
+                                  box-shadow: 0 1px 2px rgba(26,36,33,.12); }
+  .seg label:has(input:focus-visible) { outline: 3px solid var(--cobalt); }
+
+  .target-row { display: flex; justify-content: space-between; align-items: baseline; }
+  .target-row output { font-size: 22px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  input[type=range] { width: 100%; accent-color: var(--cobalt); }
+  .hint { font-size: 13px; color: var(--muted); margin: 6px 0 0; }
+
+  /* 오른쪽 화면 */
+  .work { display: grid; grid-template-columns: minmax(0, 1fr) minmax(260px, 300px); gap: 24px; align-items: start; }
+  .stage { position: relative; background: var(--mist); border-radius: var(--radius-lg); overflow: hidden;
+           aspect-ratio: 16 / 9; display: grid; place-items: center; }
+  .stage canvas { width: 100%; height: 100%; object-fit: contain; display: none; }
+  .stage.live canvas { display: block; }
+  .stage.live .empty { display: none; }
+  .empty { text-align: center; max-width: 360px; padding: 24px; }
+  .empty svg { width: 120px; height: 60px; margin-bottom: 14px; }
+  .empty p { margin: 0 0 18px; color: var(--muted); }
+  .guide { margin: 12px 4px 0; font-size: 14px; color: var(--muted); }
+
+  /* 측정 패널: 각도기 */
+  .meter { display: flex; flex-direction: column; gap: 6px; min-width: 260px; }
+  .work > * { min-width: 0; }
+  .gauge { width: 100%; }
+  .reading { display: flex; align-items: baseline; gap: 6px; margin-top: -8px; }
+  .reading b { font-size: 64px; font-weight: 300; letter-spacing: -0.04em; line-height: 1; font-variant-numeric: tabular-nums; }
+  .reading small { font-size: 15px; color: var(--muted); }
+  .status { font-size: 18px; font-weight: 600; margin: 10px 0 0; min-height: 2.8em;
+           writing-mode: horizontal-tb; word-break: keep-all; overflow-wrap: break-word; }
+  .status.is-good { color: var(--good); }
+  .status.is-work { color: var(--work); }
+  .status.is-idle { color: var(--muted); font-weight: 500; }
+  .reps { display: flex; justify-content: space-between; align-items: baseline;
+          border-top: 1px solid var(--line); padding-top: 14px; margin-top: 8px; }
+  .reps span { color: var(--muted); font-size: 14px; }
+  .reps b { font-size: 28px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .reps button { margin-top: 10px; }
+
+  #toast { position: fixed; left: 50%; bottom: 28px; transform: translateX(-50%); background: var(--ink); color: #fff;
+           padding: 10px 18px; border-radius: 999px; font-size: 14px; opacity: 0; transition: opacity .2s; pointer-events: none; }
+  #toast.show { opacity: 1; }
+
+  /* VR 모드 */
+  #vr { display: none; }
+  body.vr > :not(#vr) { display: none !important; }
+  body.vr { background: #000; }
+  body.vr #vr { display: block; position: fixed; inset: 0; width: 100vw; height: 100vh; }
+
+  #video { display: none; }
+
+  @media (max-width: 1100px) {
+    main { grid-template-columns: 1fr; }
+    .work { grid-template-columns: minmax(0, 1fr); }
+    .meter { max-width: 420px; }
+    aside { display: grid; grid-template-columns: 1fr 1fr; order: 2; }
+    .work { order: 1; }
+    aside > section:first-child { grid-column: 1 / -1; }
+  }
+  @media (max-width: 640px) {
+    header { padding: 14px 16px; }
+    .brand p { display: none; }
+    main { padding: 16px; gap: 20px; }
+    aside { grid-template-columns: 1fr; }
+  }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="brand">
+    <!-- 로고: 가운데 선을 기준으로 대칭인 두 호 = 거울 -->
+    <svg viewBox="0 0 30 30" aria-hidden="true">
+      <path d="M13 5 A10 10 0 0 0 13 25" fill="none" stroke="#1a2421" stroke-width="3" stroke-linecap="round"/>
+      <path d="M17 5 A10 10 0 0 1 17 25" fill="none" stroke="#2d46c8" stroke-width="3" stroke-linecap="round"/>
+      <line x1="15" y1="2" x2="15" y2="28" stroke="#1a2421" stroke-width="1.5" stroke-dasharray="2 2.5"/>
+    </svg>
+    <div>
+      <h1>거울 재활</h1>
+      <p>건강한 쪽 움직임을 반대쪽에 비춰 주는 홈 재활 도구</p>
+    </div>
+  </div>
+  <div class="head-actions">
+    <button class="btn rec" id="recBtn" aria-pressed="false" disabled>기록 시작</button>
+    <button class="btn" id="vrBtn" disabled title="VR 화면에서 나가려면 화면을 누르세요">VR로 보기</button>
+  </div>
+</header>
+
+<main>
+  <aside>
+    <section>
+      <h2>연습할 부위</h2>
+      <div class="parts" id="parts" role="radiogroup"></div>
+    </section>
+    <section>
+      <h2>건강한 쪽</h2>
+      <div class="seg">
+        <label><input type="radio" name="side" value="L" checked>왼쪽</label>
+        <label><input type="radio" name="side" value="R">오른쪽</label>
+      </div>
+      <p class="hint">이쪽 움직임이 반대쪽에 비춰져요.</p>
+    </section>
+    <section>
+      <h2>카메라</h2>
+      <div class="seg">
+        <label><input type="radio" name="facing" value="user" checked>웹캠·전면</label>
+        <label><input type="radio" name="facing" value="environment">후면</label>
+      </div>
+      <p class="hint">VR 기기에 폰을 끼우고 폰 카메라로 볼 때는 후면을 고르세요.</p>
+    </section>
+    <section>
+      <div class="target-row">
+        <h2>목표 각도</h2>
+        <output id="targetVal">110°</output>
+      </div>
+      <input id="target" type="range" min="30" max="180" step="5" aria-label="목표 각도">
+      <p class="hint" id="targetHint"></p>
+    </section>
+    <section>
+      <h2>거울 효과</h2>
+      <div class="seg">
+        <label><input type="radio" name="mirror" value="on" checked>켜기</label>
+        <label><input type="radio" name="mirror" value="off">끄기</label>
+      </div>
+    </section>
+  </aside>
+
+  <div class="work">
+    <div>
+      <div class="stage" id="stage">
+        <canvas id="out"></canvas>
+        <div class="empty">
+          <svg viewBox="0 0 120 60" aria-hidden="true">
+            <path d="M10 55 A50 50 0 0 1 110 55" fill="none" stroke="#e1e5e3" stroke-width="8" stroke-linecap="round"/>
+            <path d="M10 55 A50 50 0 0 1 60 5" fill="none" stroke="#2d46c8" stroke-width="8" stroke-linecap="round"/>
+          </svg>
+          <p>카메라를 켜면 움직이는 관절의 각도를 실시간으로 재고, 건강한 쪽 모습을 반대쪽에 거울처럼 보여 줘요.</p>
+          <button class="btn primary" id="startBtn">카메라 켜기</button>
+        </div>
+      </div>
+      <p class="guide" id="guide"></p>
+    </div>
+
+    <div class="meter" aria-live="polite">
+      <svg class="gauge" id="gauge" viewBox="-20 -20 340 190" role="img" aria-label="관절 각도 게이지"></svg>
+      <div class="reading"><b id="angleNum">–</b><small>° 현재 각도</small></div>
+      <p class="status is-idle" id="status">카메라를 켜 주세요</p>
+      <div class="reps">
+        <div><span>반복 횟수</span><br><button class="btn" id="resetBtn">다시 세기</button></div>
+        <b id="repNum">0회</b>
+      </div>
+    </div>
+  </div>
+</main>
+
+<div id="toast" role="status"></div>
+<canvas id="vr"></canvas>
+<video id="video" playsinline muted autoplay></video>
+
+<script type="module">
+import { FilesetResolver, HandLandmarker, PoseLandmarker }
+  from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs";
+
+const WASM_URL = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm";
+const HAND_MODEL = "https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task";
+const POSE_MODEL = "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task";
+
+// ================= 부위 설정 (부위 추가 = 한 줄 추가) =================
+// triplets: 각도를 잴 세 점(가운데가 관절). Pose 번호는 사람 기준 왼쪽(L)/오른쪽(R)
+// dir: 'down' = 목표보다 작아지면 도달(굽히기), 'up' = 커지면 도달(펴기·들기)
+const PARTS = {
+  finger:   { name: "손가락", motion: "주먹 쥐기", model: "hand", dir: "down", target: 110, cue: "조금 더 꽉 쥐어 보세요",
+              triplets: () => [[5,6,7],[9,10,11],[13,14,15],[17,18,19]],
+              guide: "웹캠을 정면에 두고 어깨와 책상 위 양손이 함께 보이게 해 주세요." },
+  elbow:    { name: "팔꿈치", motion: "팔 굽히기", model: "pose", dir: "down", target: 70, cue: "조금 더 굽혀 보세요",
+              triplets: s => s === "L" ? [[11,13,15]] : [[12,14,16]],
+              guide: "카메라에서 1.5m쯤 떨어져 앉아 상체와 두 팔이 모두 보이게 해 주세요." },
+  shoulder: { name: "어깨", motion: "팔 옆으로 들기", model: "pose", dir: "up", target: 90, cue: "조금 더 올려 보세요",
+              triplets: s => s === "L" ? [[23,11,13]] : [[24,12,14]],
+              guide: "2m쯤 떨어져 서서 엉덩이부터 손끝까지 보이게 해 주세요." },
+  knee:     { name: "무릎", motion: "앉아서 펴기", model: "pose", dir: "up", target: 160, cue: "조금 더 펴 보세요",
+              triplets: s => s === "L" ? [[23,25,27]] : [[24,26,28]],
+              guide: "의자에 앉아 카메라에서 2m쯤 떨어지고, 엉덩이부터 발목까지 보이게 해 주세요." },
+  ankle:    { name: "발목", motion: "발끝 들기", model: "pose", dir: "down", target: 80, cue: "발끝을 조금 더 들어 보세요",
+              triplets: s => s === "L" ? [[25,27,31]] : [[26,28,32]],
+              guide: "의자에 앉아 카메라를 바닥 가까이 두고, 무릎부터 발끝까지 보이게 해 주세요." },
+};
+
+const $ = id => document.getElementById(id);
+const video = $("video"), out = $("out"), ctx = out.getContext("2d");
+const vr = $("vr"), vctx = vr.getContext("2d");
+const base = document.createElement("canvas"), bctx = base.getContext("2d");
+
+// 부위 목록 만들기
+for (const [key, p] of Object.entries(PARTS)) {
+  $("parts").insertAdjacentHTML("beforeend",
+    `<label><input type="radio" name="part" value="${key}" ${key === "finger" ? "checked" : ""}><strong>${p.name}</strong><span>${p.motion}</span></label>`);
+}
+
+// ================= 상태 =================
+let partKey = "finger", side = "L", facing = "user";
+let target = 110, mirrorOn = true, vrOn = false;
+let recording = false, rows = [], recStart = 0;
+let frameNo = 0, shoulderMid = null, midSource = "화면 가운데";
+let smooth = null, midSmooth = null, reps = 0, armed = true, last = null;
+let vision = null, models = {}, stream = null, lastVideoTime = -1, running = false;
+
+// ================= 각도기 게이지 (SVG) =================
+const G = { cx: 150, cy: 150, r: 120 };
+const pt = (deg, r = G.r) => [G.cx + r * Math.cos(deg * Math.PI / 180), G.cy - r * Math.sin(deg * Math.PI / 180)];
+function buildGauge() {
+  let ticks = "";
+  for (let d = 0; d <= 180; d += 10) {
+    const [x1, y1] = pt(d, G.r + 10), [x2, y2] = pt(d, G.r + (d % 30 ? 16 : 22));
+    ticks += `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="#c4ccc9" stroke-width="${d % 30 ? 1 : 1.5}"/>`;
+    if (d % 30 === 0) { const [tx, ty] = pt(d, G.r - 18);
+      ticks += `<text x="${tx}" y="${ty + 4}" text-anchor="middle" font-size="11" fill="#6b7773">${d}</text>`; }
+  }
+  const [sx, sy] = pt(0), [ex, ey] = pt(180);
+  $("gauge").innerHTML = `
+    ${ticks}
+    <path d="M${sx} ${sy} A${G.r} ${G.r} 0 0 0 ${ex} ${ey}" fill="none" stroke="#f2f4f3" stroke-width="14" stroke-linecap="round"/>
+    <path id="gArc" fill="none" stroke-width="14" stroke-linecap="round"/>
+    <line id="gTarget" stroke="#d9821a" stroke-width="3" stroke-linecap="round"/>
+    <text id="gTargetLabel" font-size="12" font-weight="600" fill="#d9821a" text-anchor="middle">목표</text>
+    <line id="gNeedle" x1="${G.cx}" y1="${G.cy}" stroke="#1a2421" stroke-width="2"/>
+    <circle cx="${G.cx}" cy="${G.cy}" r="5" fill="#1a2421"/>`;
+}
+function drawGauge(angle, state) {
+  const [tx1, ty1] = pt(target, G.r - 12), [tx2, ty2] = pt(target, G.r + 24);
+  $("gTarget").setAttribute("x1", tx1); $("gTarget").setAttribute("y1", ty1);
+  $("gTarget").setAttribute("x2", tx2); $("gTarget").setAttribute("y2", ty2);
+  const [lx, ly] = pt(target, G.r + 36);
+  $("gTargetLabel").setAttribute("x", lx); $("gTargetLabel").setAttribute("y", ly + 4);
+  const arc = $("gArc"), needle = $("gNeedle");
+  if (angle == null) { arc.setAttribute("d", ""); needle.setAttribute("x2", G.cx); needle.setAttribute("y2", G.cy); return; }
+  const a = Math.max(0.5, Math.min(180, angle));
+  const [sx, sy] = pt(0), [ex, ey] = pt(a), [nx, ny] = pt(a, G.r - 30);
+  arc.setAttribute("d", `M${sx} ${sy} A${G.r} ${G.r} 0 0 0 ${ex} ${ey}`);
+  arc.setAttribute("stroke", state === "good" ? "#15925f" : "#2d46c8");
+  needle.setAttribute("x2", nx); needle.setAttribute("y2", ny);
+}
+buildGauge();
+
+function applyPart() {
+  const p = PARTS[partKey];
+  target = p.target;
+  $("target").value = target;
+  updateTargetText();
+  $("guide").textContent = p.guide; $("guide").dataset.src = "";
+  shoulderMid = null;
+  smooth = null; reps = 0; armed = true; midSmooth = null; last = null;
+  $("repNum").textContent = "0회";
+}
+function updateTargetText() {
+  const p = PARTS[partKey];
+  $("targetVal").textContent = target + "°";
+  $("targetHint").textContent = p.dir === "down"
+    ? `각도가 ${target}° 이하로 작아지면 1회로 셉니다.`
+    : `각도가 ${target}° 이상으로 커지면 1회로 셉니다.`;
+}
+applyPart();
+drawGauge(null);
+
+let toastTimer;
+function toast(msg) { const t = $("toast"); t.textContent = msg; t.classList.add("show");
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove("show"), 2200); }
+
+// ================= 수학: 세 점 사이 각도 (벡터 내적) =================
+function angle3(a, b, c) {
+  const u = [a.x - b.x, a.y - b.y, (a.z ?? 0) - (b.z ?? 0)];
+  const v = [c.x - b.x, c.y - b.y, (c.z ?? 0) - (b.z ?? 0)];
+  const dot = u[0]*v[0] + u[1]*v[1] + u[2]*v[2];
+  const nu = Math.hypot(...u), nv = Math.hypot(...v);
+  if (!nu || !nv) return NaN;
+  return Math.acos(Math.min(1, Math.max(-1, dot / (nu * nv)))) * 180 / Math.PI;
+}
+
+// ================= 모델·카메라 =================
+async function getModel(kind) {
+  if (models[kind]) return models[kind];
+  setStatus("idle", "관절 인식 모델을 불러오는 중이에요");
+  if (!vision) vision = await FilesetResolver.forVisionTasks(WASM_URL);
+  const make = delegate => kind === "hand"
+    ? HandLandmarker.createFromOptions(vision, { baseOptions: { modelAssetPath: HAND_MODEL, delegate }, runningMode: "VIDEO", numHands: 2 })
+    : PoseLandmarker.createFromOptions(vision, { baseOptions: { modelAssetPath: POSE_MODEL, delegate }, runningMode: "VIDEO", numPoses: 1 });
+  try { models[kind] = await make("GPU"); } catch { models[kind] = await make("CPU"); }
+  return models[kind];
+}
+async function startCamera() {
+  if (stream) stream.getTracks().forEach(t => t.stop());
+  stream = await navigator.mediaDevices.getUserMedia({
+    video: { facingMode: facing, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false });
+  video.srcObject = stream;
+  await video.play();
+}
+
+// 손가락 모드는 중심선(어깨)을 찾으려고 전신 모델도 같이 불러온다
+async function loadModelsFor(key) {
+  await getModel(PARTS[key].model);
+  if (PARTS[key].model === "hand") await getModel("pose");
+}
+
+let lastStatus = "";
+function setStatus(kind, text) {
+  if (lastStatus === kind + text) return;
+  lastStatus = kind + text;
+  $("status").className = "status is-" + kind;   // .work 같은 다른 클래스와 이름이 겹치지 않게
+  $("status").textContent = text;
+}
+function noBodyText() {
+  const s = side === "L" ? "왼쪽" : "오른쪽";
+  return partKey === "finger" ? `건강한 손을 화면 ${s}에 보여 주세요` : `${PARTS[partKey].name}까지 화면에 들어오게 해 주세요`;
+}
+
+// ================= 매 프레임 =================
+function loop() {
+  if (video.readyState >= 2 && video.videoWidth) {
+    const W = video.videoWidth, H = video.videoHeight;
+    if (out.width !== W || out.height !== H) { out.width = base.width = W; out.height = base.height = H; }
+    const flip = facing === "user";
+    const dx = p => (flip ? 1 - p.x : p.x) * W;
+    const dy = p => p.y * H;
+
+    bctx.save();
+    if (flip) { bctx.translate(W, 0); bctx.scale(-1, 1); }
+    bctx.drawImage(video, 0, 0, W, H);
+    bctx.restore();
+
+    const p = PARTS[partKey], model = models[p.model];
+    if (model && video.currentTime !== lastVideoTime) {
+      lastVideoTime = video.currentTime;
+      const res = model.detectForVideo(video, performance.now());
+      last = null;
+      const setMid = m => { midSmooth = midSmooth == null ? m : 0.8 * midSmooth + 0.2 * m; };
+      if (p.model === "hand") {
+        let best = -1, bestX = side === "L" ? Infinity : -Infinity;
+        res.landmarks.forEach((lm, i) => { const x = dx(lm[0]);
+          if (side === "L" ? x < bestX : x > bestX) { bestX = x; best = i; } });
+        if (best >= 0) last = { p2: res.landmarks[best], p3: res.worldLandmarks[best] };
+
+        // 손가락 모드의 중심선: ① 양 어깨 가운데 → ② 안 보이면 두 손목 가운데 → ③ 화면 가운데
+        // (전신 모델은 두 프레임에 한 번만 돌려서 느려지지 않게)
+        let m = null;
+        if (models.pose && (frameNo++ % 2 === 0)) {
+          const pr = models.pose.detectForVideo(video, performance.now());
+          const b = pr.landmarks[0];
+          if (b && (b[11].visibility ?? 1) > 0.5 && (b[12].visibility ?? 1) > 0.5) shoulderMid = (dx(b[11]) + dx(b[12])) / 2;
+          else shoulderMid = null;
+        }
+        if (shoulderMid != null) { m = shoulderMid; midSource = "양 어깨 가운데"; }
+        else if (res.landmarks.length === 2) { m = (dx(res.landmarks[0][0]) + dx(res.landmarks[1][0])) / 2; midSource = "두 손 가운데"; }
+        else midSource = "화면 가운데";
+        if (m != null) setMid(m);
+      } else if (res.landmarks.length) {
+        last = { p2: res.landmarks[0], p3: res.worldLandmarks[0] };
+        setMid((dx(last.p2[11]) + dx(last.p2[12])) / 2);   // 양 어깨의 가운데 = 몸의 중심선
+        midSource = "양 어깨 가운데";
+      }
+    }
+    const mid = midSmooth != null ? midSmooth : W / 2;
+
+    // 화면 + 거울
+    // 몸의 중심선(mid)이 항상 화면 가운데 오도록 옮기고(shift),
+    // 건강한 쪽 절반 + 그것을 대칭이동(x' = 2·중심 − x)한 절반만 그린다.
+    // 영상이 모자라는 가장자리는 배경색으로 채워서 반전 안 된 화면이 비치지 않게 한다.
+    const shift = mirrorOn ? W / 2 - mid : 0;
+    ctx.save();
+    ctx.translate(shift, 0);
+    if (mirrorOn) {
+      ctx.fillStyle = "#f2f4f3"; ctx.fillRect(-shift, 0, W, H);
+      const [hx, hw] = side === "L" ? [0, mid] : [mid, W - mid];   // 건강한 쪽 영역
+      ctx.save(); ctx.beginPath(); ctx.rect(hx, 0, hw, H); ctx.clip(); ctx.drawImage(base, 0, 0); ctx.restore();
+      ctx.save(); ctx.beginPath();
+      side === "L" ? ctx.rect(mid, 0, mid, H) : ctx.rect(2 * mid - W, 0, W - mid, H);
+      ctx.clip(); ctx.translate(2 * mid, 0); ctx.scale(-1, 1); ctx.drawImage(base, 0, 0); ctx.restore();
+      ctx.save(); ctx.strokeStyle = "rgba(255,255,255,.7)"; ctx.lineWidth = 2; ctx.setLineDash([6, 10]);
+      ctx.beginPath(); ctx.moveTo(mid, 0); ctx.lineTo(mid, H); ctx.stroke(); ctx.restore();
+    } else ctx.drawImage(base, 0, 0);
+
+    let state = "idle";
+    if (last) {
+      const trips = p.triplets(side);
+      const angles = trips.map(([a, b, c]) => angle3(last.p3[a], last.p3[b], last.p3[c])).filter(x => !isNaN(x));
+      const raw = angles.reduce((s, x) => s + x, 0) / angles.length;
+      smooth = smooth == null ? raw : 0.4 * raw + 0.6 * smooth;   // 이동평균 필터
+
+      const ok = p.dir === "down" ? smooth <= target : smooth >= target;
+      const rested = p.dir === "down" ? smooth > target + 15 : smooth < target - 15;
+      if (ok && armed) { reps++; armed = false; $("repNum").textContent = reps + "회"; }
+      if (rested) armed = true;
+      state = ok ? "good" : "work";
+      setStatus(state, ok ? "목표 각도에 도달했어요" : p.cue);
+
+      // 측정하는 관절만 얇게 표시 (흰 테두리 + 색)
+      const col = ok ? "#15925f" : "#2d46c8";
+      const sets = [[x => x, col], ...(mirrorOn ? [[x => 2 * mid - x, "rgba(255,255,255,.95)"]] : [])];
+      for (const [a, b, c] of trips) for (const [mx, color] of sets) {
+        const P = [a, b, c].map(k => [mx(dx(last.p2[k])), dy(last.p2[k])]);
+        for (const [w, s] of [[7, "rgba(255,255,255,.9)"], [3.5, color]]) {
+          ctx.lineWidth = w; ctx.strokeStyle = s; ctx.lineCap = "round"; ctx.lineJoin = "round";
+          ctx.beginPath(); P.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)); ctx.stroke();
+        }
+        ctx.fillStyle = color;
+        P.forEach(([x, y], i) => { ctx.beginPath(); ctx.arc(x, y, i === 1 ? 7 : 4.5, 0, 7); ctx.fill(); });
+      }
+      $("angleNum").textContent = Math.round(smooth);
+      drawGauge(smooth, state);
+      if (recording) rows.push([((performance.now() - recStart) / 1000).toFixed(3), partKey, side,
+        raw.toFixed(2), smooth.toFixed(2), target, ok ? 1 : 0, reps]);
+    } else {
+      smooth = null;
+      setStatus("idle", noBodyText());
+      $("angleNum").textContent = "–";
+      drawGauge(null);
+    }
+
+    ctx.restore();   // shift 되돌리기
+    const src = mirrorOn ? ` (거울 기준선: ${midSource})` : "";
+    if ($("guide").dataset.src !== src) { $("guide").dataset.src = src; $("guide").textContent = PARTS[partKey].guide + src; }
+    if (vrOn) drawVR(W, H, state);
+  }
+  requestAnimationFrame(loop);
+}
+
+// VR: 같은 화면을 두 눈용으로 나란히, 아래에 작은 흰 안내판
+function drawVR(W, H, state) {
+  const VW = vr.width = innerWidth * devicePixelRatio, VH = vr.height = innerHeight * devicePixelRatio;
+  const half = VW / 2, s = Math.min(half / W, VH / H), w = W * s, h = H * s;
+  vctx.fillStyle = "#000"; vctx.fillRect(0, 0, VW, VH);
+  for (const ox of [0, half]) {
+    const x0 = ox + (half - w) / 2, y0 = (VH - h) / 2;
+    vctx.drawImage(out, x0, y0, w, h);
+    const fs = Math.max(14, w / 22), pw = w * 0.5, ph = fs * 2.2, px = x0 + (w - pw) / 2, py = y0 + h - ph - fs * 0.6;
+    vctx.fillStyle = "rgba(255,255,255,.92)";
+    vctx.beginPath(); vctx.roundRect(px, py, pw, ph, ph / 2); vctx.fill();
+    vctx.fillStyle = state === "good" ? "#15925f" : state === "work" ? "#2d46c8" : "#6b7773";
+    vctx.font = `600 ${fs}px "Pretendard Variable", sans-serif`; vctx.textAlign = "center"; vctx.textBaseline = "middle";
+    vctx.fillText(smooth == null ? "자세를 맞춰 주세요" : `${Math.round(smooth)}°  ·  ${reps}회`, px + pw / 2, py + ph / 2);
+  }
+}
+
+// ================= 조작 연결 =================
+$("startBtn").onclick = async () => {
+  try {
+    $("startBtn").disabled = true; $("startBtn").textContent = "준비 중…";
+    await startCamera();
+    await loadModelsFor(partKey);
+    $("stage").classList.add("live");
+    $("recBtn").disabled = $("vrBtn").disabled = false;
+    if (!running) { running = true; loop(); }
+  } catch (e) {
+    $("startBtn").disabled = false; $("startBtn").textContent = "카메라 켜기";
+    setStatus("idle", "카메라를 켜지 못했어요. 주소창 왼쪽에서 카메라 권한을 허용한 뒤 다시 눌러 주세요.");
+  }
+};
+document.querySelectorAll('input[name=part]').forEach(r => r.onchange = async () => {
+  partKey = r.value; applyPart();
+  if (running) await loadModelsFor(partKey);
+});
+document.querySelectorAll('input[name=side]').forEach(r => r.onchange = () => { side = r.value; applyPart(); });
+document.querySelectorAll('input[name=facing]').forEach(r => r.onchange = async () => { facing = r.value; if (running) await startCamera(); });
+document.querySelectorAll('input[name=mirror]').forEach(r => r.onchange = () => { mirrorOn = r.value === "on"; });
+$("target").oninput = e => { target = +e.target.value; updateTargetText(); };
+$("resetBtn").onclick = () => { reps = 0; armed = true; $("repNum").textContent = "0회"; };
+$("vrBtn").onclick = () => { vrOn = true; document.body.classList.add("vr"); document.documentElement.requestFullscreen?.().catch(() => {}); };
+vr.onclick = () => { vrOn = false; document.body.classList.remove("vr"); if (document.fullscreenElement) document.exitFullscreen(); };
+$("recBtn").onclick = e => {
+  const b = e.currentTarget;
+  if (!recording) {
+    rows = []; recStart = performance.now(); recording = true;
+    b.setAttribute("aria-pressed", "true"); b.textContent = "기록 끝내고 저장";
+  } else {
+    recording = false; b.setAttribute("aria-pressed", "false"); b.textContent = "기록 시작";
+    const csv = "﻿시간(초),부위,건강한쪽,각도_원본,각도_보정,목표,도달,횟수\n" + rows.map(r => r.join(",")).join("\n");
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv" }));
+    a.download = `거울재활_${PARTS[partKey].name}_${new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-")}.csv`;
+    a.click();
+    toast(`기록을 저장했어요 (${rows.length}개 측정값)`);
+  }
+};
+</script>
+</body>
+</html>
