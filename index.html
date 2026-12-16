@@ -111,6 +111,15 @@
   .reps b { font-size: 28px; font-weight: 600; font-variant-numeric: tabular-nums; }
   .reps button { margin-top: 10px; }
 
+  /* 3D 1인칭 보기 */
+  #three { position: absolute; inset: 0; width: 100%; height: 100%; display: none; }
+  .stage.view3d #three { display: block; }
+  .stage.view3d #out { position: absolute; right: 12px; bottom: 12px; width: 24%; height: auto; border-radius: 12px;
+                       box-shadow: 0 2px 10px rgba(26,36,33,.25); z-index: 2; }
+  #note3d { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); background: var(--paper);
+            padding: 14px 18px; border-radius: 12px; font-size: 15px; color: var(--muted); text-align: center; display: none; z-index: 3; }
+  .stage.view3d.not-finger #note3d { display: block; }
+  .btn[aria-pressed="true"]:not(.rec) { background: var(--ink); border-color: var(--ink); color: #fff; }
   #toast { position: fixed; left: 50%; bottom: 28px; transform: translateX(-50%); background: var(--ink); color: #fff;
            padding: 10px 18px; border-radius: 999px; font-size: 14px; opacity: 0; transition: opacity .2s; pointer-events: none; }
   #toast.show { opacity: 1; }
@@ -152,6 +161,7 @@
   </div>
   <div class="head-actions">
     <button class="btn rec" id="recBtn" aria-pressed="false" disabled>기록 시작</button>
+    <button class="btn" id="view3dBtn" aria-pressed="false" disabled>3D 1인칭 보기</button>
     <button class="btn" id="vrBtn" disabled title="VR 화면에서 나가려면 화면을 누르세요">VR로 보기</button>
   </div>
 </header>
@@ -198,7 +208,9 @@
   <div class="work">
     <div>
       <div class="stage" id="stage">
+        <canvas id="three" aria-label="3D 1인칭 화면"></canvas>
         <canvas id="out"></canvas>
+        <p id="note3d">3D 1인칭 보기는 지금 손가락 모드에서 쓸 수 있어요.</p>
         <div class="empty">
           <svg viewBox="0 0 120 60" aria-hidden="true">
             <path d="M10 55 A50 50 0 0 1 110 55" fill="none" stroke="#e1e5e3" stroke-width="8" stroke-linecap="round"/>
@@ -488,6 +500,7 @@ function loop() {
     ctx.restore();   // shift 되돌리기
     const src = mirrorOn ? ` (거울 기준선: ${midSource})` : "";
     if ($("guide").dataset.src !== src) { $("guide").dataset.src = src; $("guide").textContent = PARTS[partKey].guide + src; }
+    if (view3d && three) render3D(flip, mid / W);
     if (vrOn) drawVR(W, H, state);
   }
   requestAnimationFrame(loop);
@@ -495,12 +508,14 @@ function loop() {
 
 // VR: 같은 화면을 두 눈용으로 나란히, 아래에 작은 흰 안내판
 function drawVR(W, H, state) {
+  const src = view3d && three ? three.renderer.domElement : out;   // 3D 보기 중이면 3D 화면을 VR로
+  W = src.width; H = src.height;
   const VW = vr.width = innerWidth * devicePixelRatio, VH = vr.height = innerHeight * devicePixelRatio;
   const half = VW / 2, s = Math.min(half / W, VH / H), w = W * s, h = H * s;
   vctx.fillStyle = "#000"; vctx.fillRect(0, 0, VW, VH);
   for (const ox of [0, half]) {
     const x0 = ox + (half - w) / 2, y0 = (VH - h) / 2;
-    vctx.drawImage(out, x0, y0, w, h);
+    vctx.drawImage(src, x0, y0, w, h);
     const fs = Math.max(14, w / 22), pw = w * 0.5, ph = fs * 2.2, px = x0 + (w - pw) / 2, py = y0 + h - ph - fs * 0.6;
     vctx.fillStyle = "rgba(255,255,255,.92)";
     vctx.beginPath(); vctx.roundRect(px, py, pw, ph, ph / 2); vctx.fill();
@@ -510,6 +525,91 @@ function drawVR(W, H, state) {
   }
 }
 
+// ================= 3D 1인칭 보기 =================
+// 정면 웹캠이 본 손의 3D 좌표(worldLandmarks, 미터)를 "내 눈에서 내려다본" 장면으로 옮겨 그린다.
+// 좌표 변환: 카메라와 나는 마주 보므로  장면 x = −카메라 x,  장면 y = −카메라 y,  장면 z = 카메라 z
+// 거울: 몸 중심면(x = 0)을 기준으로  x → −x  (3D 대칭이동)
+let view3d = false, three = null;
+const HAND_BONES = [[0,1],[1,2],[2,3],[3,4],[0,5],[5,6],[6,7],[7,8],[5,9],[9,10],[10,11],[11,12],
+  [9,13],[13,14],[14,15],[15,16],[13,17],[17,18],[18,19],[19,20],[0,17]];
+const PALM_FILL = [[0,9],[0,13],[1,5],[5,17],[0,5]];   // 손바닥이 비어 보이지 않게 채우는 굵은 뼈
+
+async function init3D() {
+  const THREE = await import("https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js");
+  const canvas = $("three");
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true });
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color("#f2f4f3");
+  const camera = new THREE.PerspectiveCamera(55, 16 / 9, 0.01, 10);
+  camera.position.set(0, 0, 0);
+  camera.lookAt(0, -0.38, -0.55);                       // 눈 위치에서 책상 위 손을 내려다보기
+  scene.add(new THREE.HemisphereLight(0xffffff, 0xcfd6d3, 1.4));
+  const sun = new THREE.DirectionalLight(0xffffff, 1.6); sun.position.set(0.4, 1, 0.6); scene.add(sun);
+
+  // 책상과 가운데 거울 기준선
+  const desk = new THREE.Mesh(new THREE.PlaneGeometry(3, 3), new THREE.MeshStandardMaterial({ color: "#e4e8e6", roughness: 1 }));
+  desk.rotation.x = -Math.PI / 2; desk.position.y = -0.5; scene.add(desk);
+  const lineGeo = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0, -0.499, 0.2), new THREE.Vector3(0, -0.499, -1.5)]);
+  const midLine = new THREE.Line(lineGeo, new THREE.LineDashedMaterial({ color: "#9aa5a1", dashSize: 0.03, gapSize: 0.03 }));
+  midLine.computeLineDistances(); scene.add(midLine);
+
+  // 손 모형: 관절 = 구, 뼈 = 원기둥 (두 손 모두 같은 재질 → 가상 손도 내 손처럼 보이게)
+  const skin = new THREE.MeshStandardMaterial({ color: "#e6bc9f", roughness: 0.55 });
+  const up = new THREE.Vector3(0, 1, 0);
+  function makeHand() {
+    const g = new THREE.Group();
+    const joints = Array.from({ length: 21 }, (_, i) => {
+      const m = new THREE.Mesh(new THREE.SphereGeometry([4, 8, 12, 16, 20].includes(i) ? 0.0085 : 0.0105, 16, 12), skin);
+      g.add(m); return m;
+    });
+    const mk = (r1, r2) => { const m = new THREE.Mesh(new THREE.CylinderGeometry(r1, r2, 1, 16), skin); g.add(m); return m; };
+    const bones = HAND_BONES.map(() => mk(0.0095, 0.0095));
+    const palm = PALM_FILL.map(() => mk(0.016, 0.016));
+    const arm = mk(0.026, 0.032);                          // 팔뚝 (손목에서 몸 쪽으로)
+    scene.add(g);
+    return { g, joints, bones, palm, arm, pts: null };
+  }
+  function place(cyl, a, b) {
+    const d = new THREE.Vector3().subVectors(b, a), len = d.length();
+    cyl.position.copy(a).addScaledVector(d, 0.5);
+    cyl.scale.set(1, Math.max(len, 1e-4), 1);
+    cyl.quaternion.setFromUnitVectors(up, d.normalize());
+  }
+  function setHand(h, pts) {
+    h.g.visible = true;
+    pts.forEach((p, i) => h.joints[i].position.copy(p));
+    HAND_BONES.forEach(([a, b], i) => place(h.bones[i], pts[a], pts[b]));
+    PALM_FILL.forEach(([a, b], i) => place(h.palm[i], pts[a], pts[b]));
+    place(h.arm, pts[0], pts[0].clone().add(new THREE.Vector3(0, -0.14, 0.32)));
+  }
+  const hands = [makeHand(), makeHand()];
+  return { THREE, renderer, scene, camera, hands, setHand };
+}
+
+function render3D(flip, midN) {
+  const { THREE, renderer, camera, hands, setHand } = three;
+  const c = renderer.domElement, w = c.clientWidth, h = c.clientHeight;
+  if (w && (c.width !== Math.round(w * renderer.getPixelRatio()) || c.height !== Math.round(h * renderer.getPixelRatio()))) {
+    renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix();
+  }
+  hands.forEach(hd => hd.g.visible = false);
+  if (partKey === "finger" && last) {
+    const s = 1.25, sx = flip ? -1 : 1;                 // 손 크기를 조금 키워서 잘 보이게
+    const wr2 = last.p2[0], wr3 = last.p3[0];
+    const dispX = flip ? 1 - wr2.x : wr2.x;
+    const base = new THREE.Vector3((dispX - midN) * 0.9, Math.max(-0.46, -(wr2.y - 0.5) * 0.5 - 0.3), -0.55);
+    const raw = last.p3.map(q => new THREE.Vector3(
+      base.x + sx * (q.x - wr3.x) * s, base.y - (q.y - wr3.y) * s, base.z + (q.z - wr3.z) * s));
+    // 3D 좌표도 이동평균으로 떨림 줄이기
+    const real = hands[0];
+    real.pts = real.pts ? real.pts.map((p, i) => p.lerp(raw[i], 0.5)) : raw;
+    setHand(real, real.pts);
+    if (mirrorOn) setHand(hands[1], real.pts.map(p => new THREE.Vector3(-p.x, p.y, p.z)));   // x → −x
+  } else hands[0].pts = null;
+  renderer.render(three.scene, camera);
+}
+
 // ================= 조작 연결 =================
 $("startBtn").onclick = async () => {
   try {
@@ -517,7 +617,7 @@ $("startBtn").onclick = async () => {
     await startCamera();
     await loadModelsFor(partKey);
     $("stage").classList.add("live");
-    $("recBtn").disabled = $("vrBtn").disabled = false;
+    $("recBtn").disabled = $("vrBtn").disabled = $("view3dBtn").disabled = false;
     if (!running) { running = true; loop(); }
   } catch (e) {
     $("startBtn").disabled = false; $("startBtn").textContent = "카메라 켜기";
@@ -526,12 +626,25 @@ $("startBtn").onclick = async () => {
 };
 document.querySelectorAll('input[name=part]').forEach(r => r.onchange = async () => {
   partKey = r.value; applyPart();
+  $("stage").classList.toggle("not-finger", partKey !== "finger");
   if (running) await loadModelsFor(partKey);
 });
 document.querySelectorAll('input[name=side]').forEach(r => r.onchange = () => { side = r.value; applyPart(); });
 document.querySelectorAll('input[name=facing]').forEach(r => r.onchange = async () => { facing = r.value; if (running) await startCamera(); });
 document.querySelectorAll('input[name=mirror]').forEach(r => r.onchange = () => { mirrorOn = r.value === "on"; });
 $("target").oninput = e => { target = +e.target.value; updateTargetText(); };
+$("view3dBtn").onclick = async e => {
+  const b = e.currentTarget;
+  if (!three) {
+    b.disabled = true; b.textContent = "3D 준비 중…";
+    try { three = await init3D(); }
+    catch { b.disabled = false; b.textContent = "3D 1인칭 보기"; toast("3D 화면을 불러오지 못했어요. 인터넷 연결을 확인해 주세요."); return; }
+    b.disabled = false; b.textContent = "3D 1인칭 보기";
+  }
+  view3d = !view3d;
+  b.setAttribute("aria-pressed", String(view3d));
+  $("stage").classList.toggle("view3d", view3d);
+};
 $("resetBtn").onclick = () => { reps = 0; armed = true; $("repNum").textContent = "0회"; };
 $("vrBtn").onclick = () => { vrOn = true; document.body.classList.add("vr"); document.documentElement.requestFullscreen?.().catch(() => {}); };
 vr.onclick = () => { vrOn = false; document.body.classList.remove("vr"); if (document.fullscreenElement) document.exitFullscreen(); };
