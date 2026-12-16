@@ -540,19 +540,38 @@ async function init3D() {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true });
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color("#f2f4f3");
-  const camera = new THREE.PerspectiveCamera(55, 16 / 9, 0.01, 10);
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  scene.background = new THREE.Color("#efe2d0");
+  const camera = new THREE.PerspectiveCamera(60, 16 / 9, 0.01, 10);
   camera.position.set(0, 0, 0);
-  camera.lookAt(0, -0.38, -0.55);                       // 눈 위치에서 책상 위 손을 내려다보기
-  scene.add(new THREE.HemisphereLight(0xffffff, 0xcfd6d3, 1.4));
-  const sun = new THREE.DirectionalLight(0xffffff, 1.6); sun.position.set(0.4, 1, 0.6); scene.add(sun);
-
-  // 책상과 가운데 거울 기준선
-  const desk = new THREE.Mesh(new THREE.PlaneGeometry(3, 3), new THREE.MeshStandardMaterial({ color: "#e4e8e6", roughness: 1 }));
-  desk.rotation.x = -Math.PI / 2; desk.position.y = -0.5; scene.add(desk);
-  const lineGeo = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0, -0.499, 0.2), new THREE.Vector3(0, -0.499, -1.5)]);
-  const midLine = new THREE.Line(lineGeo, new THREE.LineDashedMaterial({ color: "#9aa5a1", dashSize: 0.03, gapSize: 0.03 }));
-  midLine.computeLineDistances(); scene.add(midLine);
+  camera.lookAt(0, -0.22, -0.6);                        // 눈 위치에서 책상 위 손을 내려다보기
+  // 360도 방 사진(room.jpg)이 있으면 배경으로 쓰고, 없으면 도형으로 만든 방을 쓴다.
+  // 사진: Poly Haven "Lythwood Room" (CC0, 누구나 자유롭게 사용 가능)
+  let pano = null;
+  try {
+    let tex = await new THREE.TextureLoader().loadAsync("room.jpg");
+    if (tex.image.width > 4096) {                          // 너무 큰 사진은 줄여서 폰에서도 가볍게
+      const cv = document.createElement("canvas"); cv.width = 4096; cv.height = 2048;
+      cv.getContext("2d").drawImage(tex.image, 0, 0, 4096, 2048);
+      tex.dispose(); tex = new THREE.CanvasTexture(cv);
+    }
+    tex.colorSpace = THREE.SRGBColorSpace; tex.mapping = THREE.EquirectangularReflectionMapping;
+    const geo = new THREE.SphereGeometry(5, 64, 32); geo.scale(-1, 1, 1);   // 구 안쪽에 사진을 입힘
+    pano = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: tex, toneMapped: false }));
+    pano.position.y = 0.05;
+    try { pano.rotation.y = +localStorage.getItem("roomTurn") || 0; } catch {}
+    scene.add(pano);
+    // 3D 화면을 좌우로 끌면 방 사진이 돌아감 (원하는 방향을 정면으로)
+    let dragX = null;
+    canvas.addEventListener("pointerdown", e => { dragX = e.clientX; canvas.setPointerCapture(e.pointerId); });
+    canvas.addEventListener("pointermove", e => {
+      if (dragX == null) return;
+      pano.rotation.y += (e.clientX - dragX) * 0.005; dragX = e.clientX;
+    });
+    canvas.addEventListener("pointerup", () => { dragX = null; try { localStorage.setItem("roomTurn", pano.rotation.y); } catch {} });
+    canvas.style.cursor = "grab";
+  } catch { /* room.jpg 없음 → 도형 방 */ }
+  buildRoom(THREE, scene, !pano);
 
   // 손 모형: 관절 = 구, 뼈 = 원기둥 (두 손 모두 같은 재질 → 가상 손도 내 손처럼 보이게)
   const skin = new THREE.MeshStandardMaterial({ color: "#e6bc9f", roughness: 0.55 });
@@ -585,6 +604,101 @@ async function init3D() {
   }
   const hands = [makeHand(), makeHand()];
   return { THREE, renderer, scene, camera, hands, setHand };
+}
+
+// ---------- 아늑한 방: 나무 책상, 창문, 스탠드, 화분, 책장 (모두 기본 도형으로) ----------
+function buildRoom(THREE, scene, walls = true) {
+  const box = (w, h, d, color, x, y, z, extra = {}) => {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshStandardMaterial({ color, roughness: 0.8, ...extra }));
+    m.position.set(x, y, z); scene.add(m); return m;
+  };
+  const cyl = (r1, r2, h, color, x, y, z, extra = {}) => {
+    const m = new THREE.Mesh(new THREE.CylinderGeometry(r1, r2, h, 24), new THREE.MeshStandardMaterial({ color, roughness: 0.7, ...extra }));
+    m.position.set(x, y, z); scene.add(m); return m;
+  };
+  // 나뭇결 무늬를 캔버스에 직접 그려서 책상 재질로 사용
+  const wood = document.createElement("canvas"); wood.width = 512; wood.height = 512;
+  const wc = wood.getContext("2d");
+  wc.fillStyle = "#b07d52"; wc.fillRect(0, 0, 512, 512);
+  for (let i = 0; i < 90; i++) {
+    const y = Math.random() * 512, a = 0.04 + Math.random() * 0.08;
+    wc.strokeStyle = Math.random() < 0.5 ? `rgba(90,52,25,${a})` : `rgba(230,190,140,${a})`;
+    wc.lineWidth = 1 + Math.random() * 3; wc.beginPath(); wc.moveTo(0, y);
+    for (let x = 0; x <= 512; x += 32) wc.lineTo(x, y + Math.sin(x / 70 + i) * 4);
+    wc.stroke();
+  }
+  const woodTex = new THREE.CanvasTexture(wood); woodTex.colorSpace = THREE.SRGBColorSpace;
+  const woodMat = new THREE.MeshStandardMaterial({ map: woodTex, roughness: 0.55 });
+
+  if (walls) {
+  // 바닥, 러그, 벽, 천장
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(6, 6), new THREE.MeshStandardMaterial({ color: "#9c6f4a", roughness: 0.9 }));
+  floor.rotation.x = -Math.PI / 2; floor.position.y = -1.25; scene.add(floor);
+  box(1.8, 0.01, 1.4, "#c9a68a", 0, -1.245, -0.5, { roughness: 1 });
+  box(4, 3, 0.05, "#efe2d0", 0, 0, -1.32);             // 뒷벽
+  box(0.05, 3, 4, "#e9d8c2", -1.6, 0, -0.2);           // 왼쪽 벽
+  box(0.05, 3, 4, "#e9d8c2", 1.6, 0, -0.2);            // 오른쪽 벽
+  box(4, 0.05, 4, "#f4ebdf", 0, 1.25, -0.2);           // 천장
+
+  // 창문 (창틀 + 노을빛 하늘 + 커튼)
+  const sky = document.createElement("canvas"); sky.width = 4; sky.height = 128;
+  const sc = sky.getContext("2d"), g = sc.createLinearGradient(0, 0, 0, 128);
+  g.addColorStop(0, "#8fb8dc"); g.addColorStop(0.6, "#f3c9a0"); g.addColorStop(1, "#f6a97a");
+  sc.fillStyle = g; sc.fillRect(0, 0, 4, 128);
+  const skyTex = new THREE.CanvasTexture(sky); skyTex.colorSpace = THREE.SRGBColorSpace;
+  const glass = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 0.7), new THREE.MeshBasicMaterial({ map: skyTex, toneMapped: false }));
+  glass.position.set(0.45, 0.02, -1.29); scene.add(glass);
+  const frame = "#f7f2ea";
+  box(0.98, 0.04, 0.04, frame, 0.45, 0.38, -1.28); box(0.98, 0.05, 0.08, frame, 0.45, -0.34, -1.26);
+  box(0.04, 0.74, 0.04, frame, 0.0, 0.02, -1.28); box(0.04, 0.74, 0.04, frame, 0.9, 0.02, -1.28);
+  box(0.02, 0.7, 0.03, frame, 0.45, 0.02, -1.28); box(0.9, 0.02, 0.03, frame, 0.45, 0.02, -1.28);
+  box(0.2, 0.95, 0.03, "#c98e6b", -0.12, 0.0, -1.24, { roughness: 1 });   // 커튼
+  box(0.2, 0.95, 0.03, "#c98e6b", 1.02, 0.0, -1.24, { roughness: 1 });
+
+  // 벽 액자와 선반 위 책
+  box(0.36, 0.28, 0.02, "#3d4a46", -0.62, 0.22, -1.29);
+  box(0.32, 0.24, 0.01, "#d9c6a5", -0.62, 0.22, -1.275);
+  cyl(0.06, 0.06, 0.001, "#e08a5c", -0.66, 0.24, -1.268).rotation.x = Math.PI / 2;
+  box(0.6, 0.025, 0.18, "#8a5a37", -0.62, -0.06, -1.2);
+  ["#5b7f8f", "#c9a35a", "#9b5b4a", "#6d8a5e", "#d8cbb5"].forEach((c, i) =>
+    box(0.045, 0.16 + (i % 3) * 0.025, 0.13, c, -0.85 + i * 0.055, 0.03 + (i % 3) * 0.012, -1.2));
+
+  }
+
+  // 나무 책상 (상판 윗면이 y = −0.5)
+  const top = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.04, 0.85), woodMat);
+  top.position.set(0, -0.52, -0.62); scene.add(top);
+  [[-0.8, -0.25], [0.8, -0.25], [-0.8, -1.0], [0.8, -1.0]].forEach(([x, z]) => {
+    const leg = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.71, 0.05), woodMat);
+    leg.position.set(x, -0.895, z); scene.add(leg);
+  });
+
+  // 책상 가운데 거울 기준선 (점선)
+  const lineGeo = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0, -0.499, -0.22), new THREE.Vector3(0, -0.499, -1.02)]);
+  const midLine = new THREE.Line(lineGeo, new THREE.LineDashedMaterial({ color: "#6b4a30", dashSize: 0.025, gapSize: 0.025 }));
+  midLine.computeLineDistances(); scene.add(midLine);
+
+  // 책상 위 소품: 스탠드, 화분, 머그컵, 책
+  cyl(0.06, 0.07, 0.02, "#2f3a37", -0.62, -0.49, -0.92);
+  const arm = cyl(0.008, 0.008, 0.4, "#2f3a37", -0.62, -0.3, -0.92); arm.rotation.z = 0.25;
+  const shade = cyl(0.04, 0.09, 0.1, "#f2d9a6", -0.57, -0.1, -0.88, { emissive: "#ffcf8a", emissiveIntensity: 0.6 });
+  shade.rotation.z = -0.5;
+  cyl(0.06, 0.045, 0.1, "#c7714a", 0.66, -0.45, -0.9);                       // 화분
+  for (let i = 0; i < 7; i++) {
+    const leaf = new THREE.Mesh(new THREE.SphereGeometry(0.045, 12, 8), new THREE.MeshStandardMaterial({ color: i % 2 ? "#5f8f5a" : "#4c7a4a", roughness: 0.8 }));
+    const a = (i / 7) * Math.PI * 2;
+    leaf.position.set(0.66 + Math.cos(a) * 0.04, -0.34 + (i % 3) * 0.03, -0.9 + Math.sin(a) * 0.04);
+    leaf.scale.set(0.7, 1.4, 0.7); leaf.rotation.z = Math.cos(a) * 0.5; scene.add(leaf);
+  }
+  cyl(0.035, 0.032, 0.09, "#f4efe6", 0.42, -0.455, -0.95);                 // 머그컵
+  box(0.22, 0.03, 0.16, "#5b7f8f", -0.3, -0.485, -0.95).rotation.y = 0.2;   // 책
+  box(0.2, 0.025, 0.15, "#e6d3b3", -0.3, -0.457, -0.95).rotation.y = 0.12;
+
+  // 조명: 따뜻한 실내광 + 창문 빛 + 스탠드 불빛
+  scene.add(new THREE.HemisphereLight("#fff3e3", "#a07a5c", 1.3));
+  const sun = new THREE.DirectionalLight("#ffe2c4", 1.4); sun.position.set(0.6, 0.8, -0.2); scene.add(sun);
+  const fill = new THREE.DirectionalLight("#ffffff", 0.6); fill.position.set(-0.3, 0.6, 0.8); scene.add(fill);
+  const lamp = new THREE.PointLight("#ffc77a", 1.2, 1.6, 1.5); lamp.position.set(-0.55, -0.15, -0.85); scene.add(lamp);
 }
 
 function render3D(flip, midN) {
